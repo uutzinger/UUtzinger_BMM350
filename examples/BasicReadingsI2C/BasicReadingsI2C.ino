@@ -32,8 +32,15 @@ void loop()
     const int8_t status = magnetometer.readSample(sample);
     if (status == BMM350_OK)
     {
-        Serial.printf("x=%.2f uT y=%.2f uT z=%.2f uT die_temp=%.2f C\n",
-                      sample.x_uT, sample.y_uT, sample.z_uT, sample.temperature_C);
+        Serial.print("x=");
+        Serial.print(sample.x_uT, 2);
+        Serial.print(" uT y=");
+        Serial.print(sample.y_uT, 2);
+        Serial.print(" uT z=");
+        Serial.print(sample.z_uT, 2);
+        Serial.print(" uT die_temp=");
+        Serial.print(sample.temperature_C, 2);
+        Serial.println(" C");
     }
     else if (status != UUtzinger_BMM350::kNoNewData)
     {

@@ -5,10 +5,9 @@ Arduino I²C driver for the Bosch BMM350 magnetometer. It reports factory-compen
 ## Installation
 
 1. Clone or download this repository into your Arduino sketchbook's `libraries/UUtzinger_BMM350` directory.
-2. Install [UUtzinger_logger](https://github.com/uutzinger/logger) in the same `libraries` directory.
-3. In Arduino IDE, select your ESP32 board and open **File → Examples → UUtzinger_BMM350 → BasicReadingsI2C**. Open Serial Monitor at 115200 baud.
+2. In Arduino IDE, select your board and open **File → Examples → UUtzinger_BMM350 → BasicReadingsI2C**. Open Serial Monitor at 115200 baud.
 
-The examples compile for Adafruit Feather ESP32-S3.
+The driver uses `Wire` and core Arduino functions. The examples compile for Adafruit Feather ESP32-S3 and Arduino Uno. `DataReadyInterrupt` uses ESP32 critical sections on ESP32 and interrupt masking on single-core boards such as the Uno.
 
 ## Wiring
 
@@ -16,7 +15,7 @@ The examples compile for Adafruit Feather ESP32-S3.
 |---|---|
 | Power and ground | Use the breakout's specified supply and a common ground. Use 3.3 V logic with the Feather ESP32-S3. |
 | SDA and SCL | The I²C pins used by `Wire.begin()`. Set explicit pins in the sketch when the board uses custom wiring. |
-| INT | For the interrupt example, connect to an interrupt-capable GPIO and set `kDataReadyPin` to that pin. The sketch defaults to GPIO6. |
+| INT | For the interrupt example, connect to an interrupt-capable GPIO and set `kDataReadyPin` to that pin. The default is D2 on Arduino Uno and GPIO6 on Feather ESP32-S3. |
 
 The default I²C address is `0x14`. The alternate address `0x15` requires the corresponding hardware address selection and a matching argument to `begin()`.
 
@@ -32,11 +31,9 @@ bool ready = false;
 void setup()
 {
     Serial.begin(115200);
-    if (Wire.begin())
-    {
-        Wire.setClock(100000);
-        ready = sensor.begin(Wire) == BMM350_OK;
-    }
+    Wire.begin();
+    Wire.setClock(100000);
+    ready = sensor.begin(Wire) == BMM350_OK;
     if (!ready)
     {
         Serial.println("BMM350 initialization failed");
@@ -55,7 +52,10 @@ void loop()
     const int8_t status = sensor.readSample(sample);
     if (status == BMM350_OK)
     {
-        Serial.printf("x=%.2f uT, die_temp=%.2f C\n", sample.x_uT, sample.temperature_C);
+        Serial.print(sample.x_uT, 2);
+        Serial.print(" uT, ");
+        Serial.print(sample.temperature_C, 2);
+        Serial.println(" C");
     }
     else if (status != UUtzinger_BMM350::kNoNewData)
     {

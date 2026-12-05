@@ -15,7 +15,7 @@ Include `<UUtzinger_BMM350.h>`. The sketch configures and owns `Wire` or another
 | `int8_t setDataReadyOutput(bool enabled)` | Enables or disables the latched data-ready signal on INT. Polling remains available with the output disabled. |
 | `int8_t readSample(Sample& sample)` | Reads a fresh field and die temperature sample. Pass a reference to the output. The output changes only on success. |
 
-Each instance keeps its own bus, address, and configuration and is non-copyable. A fresh instance starts in polling mode. Subsequent calls to `begin()` and `reset()` reapply the last successfully selected settings. After a bus failure during sampling reconfiguration, call `reset()` to restore them before resuming reads. Check the reset result before treating the sensor as ready.
+Each instance keeps its own bus, address, and configuration and is non-copyable. A fresh instance starts in polling mode. Subsequent calls to `begin()` and `reset()` reapply the last successfully selected settings. If `setSampling()` fails, the driver first tries to restore the previous settings. Only if that also fails does it report `kNotInitialized`, and then `reset()` is required before resuming reads. Check the reset result before treating the sensor as ready.
 
 ## Sampling settings
 
@@ -89,7 +89,7 @@ Values are in native sensor axes. Apply mounting and calibration transforms in t
 | `BMM350_E_PMU_CMD_VALUE` (`-16`) | Bosch reported an unexpected power-management command state. |
 | `BMM350_E_OTP_BOOT` (`-9`), `BMM350_E_OTP_PAGE_RD` (`-10`), `BMM350_E_OTP_PAGE_PRG` (`-11`), `BMM350_E_OTP_SIGN` (`-12`), `BMM350_E_OTP_INV_CMD` (`-13`), `BMM350_E_OTP_UNDEFINED` (`-14`) | Bosch reported a fault while accessing factory data. Check power and retry initialization. |
 
-Bosch defines additional codes in the header linked above. Check the result of each operation and report the signed numeric code when diagnosing a failure. Treat `kNoNewData` as normal while waiting for the next sample.
+Bosch defines additional codes in the header linked above. Check the result of each operation and report the signed numeric code when diagnosing a failure. Treat `kNoNewData` as normal while waiting for the next sample. A `readSample()` error after the status read loses that sample, because reading the status clears the data-ready flag; the next sample arrives at the normal rate.
 
 ## Interrupt use
 

@@ -2,7 +2,11 @@
 #include <UUtzinger_BMM350.h>
 
 // Set this to the GPIO wired to the sensor's INT pin.
+#if defined(ARDUINO_AVR_UNO)
+constexpr uint8_t kDataReadyPin = 2;
+#else
 constexpr uint8_t kDataReadyPin = 6;
+#endif
 constexpr uint32_t kPrintEvery = 5; // Read every sample and print a subset at 115200 baud.
 UUtzinger_BMM350 sensor;
 
@@ -12,7 +16,22 @@ struct DataReady
     uint32_t timestampUs;
 };
 
+#if defined(ESP32)
 portMUX_TYPE irqLock = portMUX_INITIALIZER_UNLOCKED;
+#define IRQ_ISR_ENTER() portENTER_CRITICAL_ISR(&irqLock)
+#define IRQ_ISR_EXIT() portEXIT_CRITICAL_ISR(&irqLock)
+#define IRQ_ENTER() portENTER_CRITICAL(&irqLock)
+#define IRQ_EXIT() portEXIT_CRITICAL(&irqLock)
+#else
+// Single-core targets: masking interrupts makes the snapshot atomic.
+#define IRQ_ISR_ENTER()
+#define IRQ_ISR_EXIT()
+#define IRQ_ENTER() noInterrupts()
+#define IRQ_EXIT() interrupts()
+#endif
+#ifndef ARDUINO_ISR_ATTR
+#define ARDUINO_ISR_ATTR
+#endif
 volatile DataReady irq{};
 bool ready = false;
 uint32_t servicedEdges = 0;
@@ -26,18 +45,18 @@ void ARDUINO_ISR_ATTR onDataReady()
 {
     // The ISR records the event. Wire and Serial run in loop().
     const uint32_t nowUs = micros();
-    portENTER_CRITICAL_ISR(&irqLock);
+    IRQ_ISR_ENTER();
     ++irq.count;
     irq.timestampUs = nowUs;
-    portEXIT_CRITICAL_ISR(&irqLock);
+    IRQ_ISR_EXIT();
 }
 
 DataReady snapshotDataReady()
 {
-    // Copy the timestamp and edge count together across ESP32 cores.
-    portENTER_CRITICAL(&irqLock);
+    // Copy the timestamp and edge count together across cores or against the ISR.
+    IRQ_ENTER();
     const DataReady snapshot{irq.count, irq.timestampUs};
-    portEXIT_CRITICAL(&irqLock);
+    IRQ_EXIT();
     return snapshot;
 }
 
@@ -47,7 +66,10 @@ bool ok(const char* operation, int8_t status)
     {
         return true;
     }
-    Serial.printf("%s failed (%d)\n", operation, status);
+    Serial.print(operation);
+    Serial.print(" failed (");
+    Serial.print(status);
+    Serial.println(")");
     return false;
 }
 
@@ -60,11 +82,15 @@ void setup()
         delay(1);
     }
 
+#if defined(ESP32)
     if (!Wire.begin())
     {
         Serial.println("I2C setup failed.");
         return;
     }
+#else
+    Wire.begin(); // Some cores return void.
+#endif
     Wire.setClock(100000);
     if (!ok("Initialize BMM350", sensor.begin(Wire)))
     {
@@ -81,15 +107,28 @@ void setup()
     {
         return;
     }
-    Serial.printf("chip=0x%02X odr=0x%02X averaging=0x%02X\n", sensor.chipId(), rate, averaging);
+    Serial.print("chip=0x");
+    Serial.print(sensor.chipId(), HEX);
+    Serial.print(" odr=0x");
+    Serial.print(static_cast<uint8_t>(rate), HEX);
+    Serial.print(" averaging=0x");
+    Serial.println(static_cast<uint8_t>(averaging), HEX);
 
     // Attach the host interrupt before enabling the sensor's latched output.
     pinMode(kDataReadyPin, INPUT);
-    attachInterrupt(digitalPinToInterrupt(kDataReadyPin), onDataReady, RISING);
+    const auto interrupt = digitalPinToInterrupt(kDataReadyPin);
+#if defined(NOT_AN_INTERRUPT)
+    if (interrupt == NOT_AN_INTERRUPT)
+    {
+        Serial.println("Choose an interrupt-capable data-ready pin.");
+        return;
+    }
+#endif
+    attachInterrupt(interrupt, onDataReady, RISING);
     ready = ok("Enable data-ready output", sensor.setDataReadyOutput(true));
     if (!ready)
     {
-        detachInterrupt(digitalPinToInterrupt(kDataReadyPin));
+        detachInterrupt(interrupt);
         return;
     }
     Serial.println("time_us,x_uT,y_uT,z_uT,die_temperature_C");
@@ -103,8 +142,15 @@ int8_t readSample(uint32_t timestampUs)
     {
         if (++samples % kPrintEvery == 0)
         {
-            Serial.printf("%lu,%.2f,%.2f,%.2f,%.2f\n", static_cast<unsigned long>(timestampUs),
-                          sample.x_uT, sample.y_uT, sample.z_uT, sample.temperature_C);
+            Serial.print(timestampUs);
+            Serial.print(',');
+            Serial.print(sample.x_uT, 2);
+            Serial.print(',');
+            Serial.print(sample.y_uT, 2);
+            Serial.print(',');
+            Serial.print(sample.z_uT, 2);
+            Serial.print(',');
+            Serial.println(sample.temperature_C, 2);
         }
     }
     else if (status != UUtzinger_BMM350::kNoNewData)
@@ -123,10 +169,18 @@ void printStatus(uint32_t edgeCount)
     const uint32_t elapsedMs = nowMs - lastReportMs;
     if (elapsedMs >= 1000)
     {
-        Serial.printf("status samples=%lu rate_hz=%.1f edges=%lu coalesced_edges=%lu errors=%lu last_error=%d\n",
-                      static_cast<unsigned long>(samples), (samples - previousSamples) * 1000.0 / elapsedMs,
-                      static_cast<unsigned long>(edgeCount), static_cast<unsigned long>(coalescedEdges),
-                      static_cast<unsigned long>(errors), lastError);
+        Serial.print("status samples=");
+        Serial.print(samples);
+        Serial.print(" rate_hz=");
+        Serial.print((samples - previousSamples) * 1000.0 / elapsedMs, 1);
+        Serial.print(" edges=");
+        Serial.print(edgeCount);
+        Serial.print(" coalesced_edges=");
+        Serial.print(coalescedEdges);
+        Serial.print(" errors=");
+        Serial.print(errors);
+        Serial.print(" last_error=");
+        Serial.println(lastError);
         previousSamples = samples;
         lastReportMs = nowMs;
     }

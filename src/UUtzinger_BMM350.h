@@ -34,7 +34,9 @@ public:
     uint8_t chipId() const { return device_.chip_id; }
 
     // Reading the latched status acknowledges data-ready. Only a successful
-    // compensated transfer writes the output. kNoNewData is safe to retry.
+    // compensated transfer writes the output. kNoNewData is safe to retry, but
+    // a bus error after the status read loses that sample: the flag is already
+    // cleared, so the next sample arrives at the normal output rate.
     int8_t readSample(Sample& sample);
 
 private:

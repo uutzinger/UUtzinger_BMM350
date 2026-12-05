@@ -1,7 +1,6 @@
 #include "UUtzinger_BMM350.h"
 
 #include <Arduino.h>
-#include <logger.h>
 
 namespace
 {
@@ -54,12 +53,6 @@ int8_t UUtzinger_BMM350::reset()
     }
 
     ready_ = result == BMM350_OK;
-#ifndef USE_AUDIO_LOGGING
-    if (!ready_)
-    {
-        LOGE("BMM350 initialization failed (%d)", result);
-    }
-#endif
     return result;
 }
 
@@ -89,8 +82,10 @@ int8_t UUtzinger_BMM350::setSampling(bmm350_data_rates rate, bmm350_performance_
     }
     else
     {
-        // A failed reconfiguration can leave the device in suspend.
-        ready_ = false;
+        // A failed reconfiguration can leave the device in suspend. Try to
+        // restore the previous settings; only if that also fails does the
+        // driver need reset().
+        ready_ = configureSampling(rate_, averaging_) == BMM350_OK;
     }
     return result;
 }
@@ -230,10 +225,15 @@ BMM350_INTF_RET_TYPE UUtzinger_BMM350::writeRegisters(uint8_t reg, const uint8_t
 
 void UUtzinger_BMM350::delayUs(uint32_t period, void*)
 {
+    // Bosch specifies minimum delays. delay() may return up to one tick early,
+    // so sleep for the whole milliseconds and then spin for any remainder.
+    const uint32_t startUs = micros();
     if (period >= 1000)
     {
-        // Allow one extra millisecond for the scheduler's tick alignment.
-        delay(period / 1000 + 1);
+        delay(period / 1000);
     }
-    delayMicroseconds(period % 1000);
+    while (micros() - startUs < period)
+    {
+        delayMicroseconds(1);
+    }
 }

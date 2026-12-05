@@ -15,16 +15,56 @@ Include `<UUtzinger_BMM350.h>`. The sketch configures and owns `Wire` or another
 | `int8_t setDataReadyOutput(bool enabled)` | Enables or disables the latched data-ready signal on INT. Polling remains available with the output disabled. |
 | `int8_t readSample(Sample& sample)` | Reads a fresh field and die temperature sample. Pass a reference to the output. The output changes only on success. |
 
-After a bus failure during sampling reconfiguration, call `reset()` to restore the last successful settings before resuming reads.
+Each instance keeps its own bus, address, and configuration and is non-copyable. A fresh instance starts in polling mode. Subsequent calls to `begin()` and `reset()` reapply the last successfully selected settings. After a bus failure during sampling reconfiguration, call `reset()` to restore them before resuming reads. Check the reset result before treating the sensor as ready.
 
 ## Sampling settings
 
-| Argument | Default | Values |
-|---|---|---|
-| `rate` | `BMM350_DATA_RATE_25HZ` | Select a `BMM350_DATA_RATE_*` constant from 400 Hz to 1.5625 Hz. |
-| `averaging` | `BMM350_AVERAGING_4` | Select `BMM350_NO_AVERAGING`, `BMM350_AVERAGING_2`, `BMM350_AVERAGING_4`, or `BMM350_AVERAGING_8`. Read back the effective setting after a rate change. |
+### Output data rate (`rate`)
 
-`bmm350_data_rates` and `bmm350_performance_parameters` are defined in the bundled [Bosch headers](src/bosch_bmm350/bmm350_defs.h).
+Pass a `bmm350_data_rates` constant. The maximum averaging column shows the limit imposed by the bundled Bosch code.
+
+| Nominal rate | Constant | Maximum averaging |
+| --- | --- | --- |
+| 400 Hz | `BMM350_DATA_RATE_400HZ` | 1 sample |
+| 200 Hz | `BMM350_DATA_RATE_200HZ` | 2 samples |
+| 100 Hz | `BMM350_DATA_RATE_100HZ` | 4 samples |
+| 50 Hz | `BMM350_DATA_RATE_50HZ` | 8 samples |
+| 25 Hz (default) | `BMM350_DATA_RATE_25HZ` | 8 samples |
+| 12.5 Hz | `BMM350_DATA_RATE_12_5HZ` | 8 samples |
+| 6.25 Hz | `BMM350_DATA_RATE_6_25HZ` | 8 samples |
+| 3.125 Hz | `BMM350_DATA_RATE_3_125HZ` | 8 samples |
+| 1.5625 Hz | `BMM350_DATA_RATE_1_5625HZ` | 8 samples |
+
+### Averaging (`averaging`)
+
+Pass a `bmm350_performance_parameters` constant. The power and noise names are aliases for the same settings.
+
+| Samples | Constant | Equivalent alias |
+|---|---|---|
+| 1 | `BMM350_NO_AVERAGING` | `BMM350_LOWPOWER` |
+| 2 | `BMM350_AVERAGING_2` | `BMM350_REGULARPOWER` |
+| 4 (default) | `BMM350_AVERAGING_4` | `BMM350_LOWNOISE` |
+| 8 | `BMM350_AVERAGING_8` | `BMM350_ULTRALOWNOISE` |
+
+The driver enters suspend to change these settings and returns to normal mode. Bosch clamps averaging to the maximum for the requested rate. For example, requesting 8 samples at 200 Hz succeeds with 2 samples when communication succeeds. Always use `getSampling()` for the effective settings.
+
+```cpp
+const int8_t configured = sensor.setSampling(BMM350_DATA_RATE_200HZ, BMM350_AVERAGING_8);
+if (configured == BMM350_OK)
+{
+    bmm350_data_rates effectiveRate{};
+    bmm350_performance_parameters effectiveAveraging{};
+    const int8_t readback = sensor.getSampling(effectiveRate, effectiveAveraging);
+    if (readback == BMM350_OK)
+    {
+        // effectiveRate == BMM350_DATA_RATE_200HZ
+        // effectiveAveraging == BMM350_AVERAGING_2
+        Serial.println(static_cast<int>(effectiveAveraging), HEX);
+    }
+}
+```
+
+The enums are defined in the bundled [Bosch header](src/bosch_bmm350/bmm350_defs.h).
 
 ## Sample fields
 
@@ -42,11 +82,14 @@ Values are in native sensor axes. Apply mounting and calibration transforms in t
 | `BMM350_OK` (`0`) | Operation succeeded. For `readSample()`, a fresh sample was written. |
 | `kNoNewData` (`1`) | Sensor data is not ready. Retry in the foreground. |
 | `kNotInitialized` (`-100`) | Initialization is required or the driver needs recovery after a failed configuration. |
-| `BMM350_E_COM_FAIL` | I²C transfer failed or was incomplete. Check the bus, address and wiring. |
-| `BMM350_E_DEV_NOT_FOUND` | Unexpected sensor identity. Confirm the sensor and address. |
-| `BMM350_E_INVALID_INPUT` | Unsupported address or setting code. |
+| `BMM350_E_COM_FAIL` (`-2`) | I²C transfer failed or was incomplete. Check the bus, address, and wiring. |
+| `BMM350_E_DEV_NOT_FOUND` (`-3`) | Unexpected sensor identity. Confirm the sensor and address. |
+| `BMM350_E_INVALID_INPUT` (`-7`) | Unsupported address or setting code. |
+| `BMM350_E_INVALID_CONFIG` (`-4`) | Bosch rejected the power or sensor configuration. |
+| `BMM350_E_PMU_CMD_VALUE` (`-16`) | Bosch reported an unexpected power-management command state. |
+| `BMM350_E_OTP_BOOT` (`-9`), `BMM350_E_OTP_PAGE_RD` (`-10`), `BMM350_E_OTP_PAGE_PRG` (`-11`), `BMM350_E_OTP_SIGN` (`-12`), `BMM350_E_OTP_INV_CMD` (`-13`), `BMM350_E_OTP_UNDEFINED` (`-14`) | Bosch reported a fault while accessing factory data. Check power and retry initialization. |
 
-Other results use the bundled Bosch status codes. Report all results other than success and `kNoNewData` when diagnosing a failed read.
+Bosch defines additional codes in the header linked above. Check the result of each operation and report the signed numeric code when diagnosing a failure. Treat `kNoNewData` as normal while waiting for the next sample.
 
 ## Interrupt use
 

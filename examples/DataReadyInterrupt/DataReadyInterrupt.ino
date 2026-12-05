@@ -1,7 +1,7 @@
 #include <Wire.h>
 #include <UUtzinger_BMM350.h>
 
-// Change this to match your wiring. Activity v2 connects INT to Feather GPIO6.
+// Set this to the GPIO wired to the sensor's INT pin.
 constexpr uint8_t kDataReadyPin = 6;
 constexpr uint32_t kPrintEvery = 5; // Read every sample and print a subset at 115200 baud.
 UUtzinger_BMM350 sensor;

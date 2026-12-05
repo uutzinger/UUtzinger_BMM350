@@ -8,7 +8,7 @@ Arduino I²C driver for the Bosch BMM350 magnetometer. It reports factory-compen
 2. Install [UUtzinger_logger](https://github.com/uutzinger/logger) in the same `libraries` directory.
 3. In Arduino IDE, select your ESP32 board and open **File → Examples → UUtzinger_BMM350 → BasicReadingsI2C**. Open Serial Monitor at 115200 baud.
 
-For MediBrick, the [Software repository installers](https://github.com/MediBrick/Software#readme) install both dependencies. The examples compile for Adafruit Feather ESP32-S3.
+The examples compile for Adafruit Feather ESP32-S3.
 
 ## Wiring
 
@@ -16,7 +16,7 @@ For MediBrick, the [Software repository installers](https://github.com/MediBrick
 |---|---|
 | Power and ground | Use the breakout's specified supply and a common ground. Use 3.3 V logic with the Feather ESP32-S3. |
 | SDA and SCL | The I²C pins used by `Wire.begin()`. Set explicit pins in the sketch when the board uses custom wiring. |
-| INT | For the interrupt example, connect to a GPIO input. The example uses GPIO6, the MediBrick Activity v2 assignment. |
+| INT | For the interrupt example, connect to an interrupt-capable GPIO and set `kDataReadyPin` to that pin. The sketch defaults to GPIO6. |
 
 The default I²C address is `0x14`. The alternate address `0x15` requires the corresponding hardware address selection and a matching argument to `begin()`.
 

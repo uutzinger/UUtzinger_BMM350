@@ -78,6 +78,8 @@ Defaults are 25 Hz in normal mode with 4× averaging. The sketch owns the I²C b
 
 See the [API reference](API.md) for signatures, units, return codes, reset behavior, and interrupt timing.
 
-## Upstream source and license
+## License
+
+The Arduino wrapper and its examples are available under the [MIT license](LICENSE).
 
 The bundled Bosch [BMM350 SensorAPI v1.10.0](https://github.com/boschsensortec/BMM350_SensorAPI/tree/3daf377ccaf589319c0d41af192105e9275987a2) retains the original [BSD-3-Clause license](src/bosch_bmm350/LICENSE).

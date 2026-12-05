@@ -1,3 +1,4 @@
+// Poll BMM350 at its default address and report readings at 115200 baud.
 #include <Wire.h>
 #include <UUtzinger_BMM350.h>
 
@@ -7,6 +8,7 @@ bool ready = false;
 void setup()
 {
     Serial.begin(115200);
+    // The sketch owns the bus and selects the bus speed before initializing the sensor.
     Wire.begin();
     Wire.setClock(100000);
     const int8_t status = magnetometer.begin(Wire);
@@ -25,6 +27,7 @@ void loop()
         delay(1000);
         return;
     }
+    // readSample() checks data-ready before reading compensated field and temperature.
     UUtzinger_BMM350::Sample sample{};
     const int8_t status = magnetometer.readSample(sample);
     if (status == BMM350_OK)
